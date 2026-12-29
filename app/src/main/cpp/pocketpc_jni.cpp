@@ -7,6 +7,7 @@
 #include <thread>
 #include <vector>
 #include <cstdlib>
+#include <cstring>
 
 #define LOG_TAG "PocketPC-QEMU"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -89,6 +90,8 @@ Java_com_pocketpc_app_MainActivity_nativeStartVm(JNIEnv* env, jobject,
         g_last_error = "A virtual machine is already starting or running.";
         return JNI_FALSE;
     }
+
+    if (g_vm_thread.joinable()) g_vm_thread.join();
 
     const std::string rom_dir = jstring_to_string(env, jromDir);
     const std::string storage_dir = jstring_to_string(env, jstorageDir);
