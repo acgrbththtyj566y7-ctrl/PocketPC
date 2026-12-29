@@ -185,6 +185,32 @@ class VncDisplayView(context: Context) : View(context) {
         }
     }
 
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and android.view.InputDevice.SOURCE_MOUSE) == android.view.InputDevice.SOURCE_MOUSE) {
+            val mask = when (event.actionMasked) {
+                MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
+                    var value = 0
+                    if (event.buttonState and MotionEvent.BUTTON_PRIMARY != 0) value = value or 1
+                    if (event.buttonState and MotionEvent.BUTTON_SECONDARY != 0) value = value or 4
+                    if (event.buttonState and MotionEvent.BUTTON_TERTIARY != 0) value = value or 2
+                    value
+                }
+                else -> pointerMask
+            }
+            val bmp = frame
+            val fw = bmp?.width ?: frameWidth
+            val fh = bmp?.height ?: frameHeight
+            val scale = minOf(width.toFloat() / fw, height.toFloat() / fh)
+            val ox = (width - fw * scale) / 2f
+            val oy = (height - fh * scale) / 2f
+            val px = ((event.x - ox) / scale).toInt()
+            val py = ((event.y - oy) / scale).toInt()
+            sendPointer(mask, px, py)
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val bmp = synchronized(bitmapLock) { frame }
