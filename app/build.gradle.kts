@@ -9,10 +9,12 @@ android {
 
     defaultConfig {
         applicationId = "com.pocketpc.app"
-        minSdk = 33
+        // Support Android 6.0+ devices. Native QEMU is currently ARM64-only,
+        // so 32-bit-only Android installations still need a separate engine build.
+        minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake { cppFlags += "-std=c++17" }
