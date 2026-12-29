@@ -1,3 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(pocketpc_native_stub LANGUAGES CXX)
+project(pocketpc_native LANGUAGES CXX)
+
 add_library(pocketpc_native SHARED pocketpc_jni.cpp)
+target_compile_features(pocketpc_native PRIVATE cxx_std_17)
+target_compile_options(pocketpc_native PRIVATE -Wall -Wextra)
+find_library(log-lib log)
+find_library(dl-lib dl)
+find_library(android-lib android)
+target_link_libraries(pocketpc_native PRIVATE ${log-lib} ${dl-lib} ${android-lib})
