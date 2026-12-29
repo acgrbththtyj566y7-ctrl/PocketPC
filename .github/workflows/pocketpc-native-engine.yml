@@ -17,7 +17,7 @@ on:
       - ".github/workflows/pocketpc-native-engine.yml"
 
 jobs:
-  build-arm64-qemu:
+  build-arm-qemu:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout PocketPC
@@ -65,7 +65,7 @@ jobs:
           echo "Using Android NDK: $NDK_DIR"
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
-      - name: Build Limbo QEMU for ARM64 host / x86_64 guest with TCG
+      - name: Build Limbo QEMU for ARM64 and ARM32 hosts / x86_64 guest with TCG
         env:
           BUILD_THREADS: "2"
         run: bash scripts/build-limbo-native.sh
@@ -74,11 +74,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/assets/roms
-          cp -a native-engine-artifacts/arm64-v8a/jniLibs/arm64-v8a/. app/src/main/jniLibs/arm64-v8a/
+          mkdir -p app/src/main/assets/roms
+          for abi in arm64-v8a armeabi-v7a; do
+            mkdir -p "app/src/main/jniLibs/$abi"
+            cp -a "native-engine-artifacts/$abi/jniLibs/$abi/." "app/src/main/jniLibs/$abi/"
+            test -f "app/src/main/jniLibs/$abi/libqemu-system-x86_64.so"
+          done
           cp -a native-engine-artifacts/arm64-v8a/assets/roms/. app/src/main/assets/roms/
           cp native-engine-artifacts/arm64-v8a/COPYING.Limbo-GPL-2.0 app/src/main/assets/
-          test -f app/src/main/jniLibs/arm64-v8a/libqemu-system-x86_64.so
           test -f app/src/main/assets/roms/bios.bin
 
       - name: Set up Gradle
@@ -92,7 +95,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: pocketpc-debug-apk-arm64
+          name: pocketpc-debug-apk-universal
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -100,7 +103,7 @@ jobs:
       - name: Upload native engine and license materials
         uses: actions/upload-artifact@v4
         with:
-          name: pocketpc-qemu-native-arm64
-          path: native-engine-artifacts/arm64-v8a/
+          name: pocketpc-qemu-native-arm32-arm64
+          path: native-engine-artifacts/
           if-no-files-found: error
           retention-days: 30
