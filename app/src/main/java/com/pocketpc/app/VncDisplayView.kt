@@ -238,7 +238,7 @@ class VncDisplayView(context: Context) : View(context) {
         val x = ((event.x - offsetX) / scale).toInt()
         val y = ((event.y - offsetY) / scale).toInt()
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { pointerMask = 1; sendPointer(pointerMask, x, y) }
+            MotionEvent.ACTION_DOWN -> { requestFocus(); pointerMask = 1; sendPointer(pointerMask, x, y) }
             MotionEvent.ACTION_MOVE -> sendPointer(pointerMask, x, y)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pointerMask = 0; sendPointer(0, x, y) }
         }
