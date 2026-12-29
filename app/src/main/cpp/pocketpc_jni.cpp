@@ -8,6 +8,7 @@
 #include <vector>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <string.h>
 
 #define LOG_TAG "PocketPC-QEMU"
