@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         System.loadLibrary("compat-SDL2-addons")
         System.loadLibrary("compat-SDL2-ext")
         System.loadLibrary("limbo")
+        System.loadLibrary("qemu-system-x86_64")
         System.loadLibrary("pocketpc_native")
     }
 
