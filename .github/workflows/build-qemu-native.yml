@@ -31,9 +31,8 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK and NDK r22b
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          tools: ""
           packages: ndk;22.1.7171670
 
       - name: Locate Android NDK
