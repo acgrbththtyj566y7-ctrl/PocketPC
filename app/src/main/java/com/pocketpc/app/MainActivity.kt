@@ -278,6 +278,12 @@ class MainActivity : ComponentActivity() {
             android.view.KeyEvent.KEYCODE_SHIFT_LEFT, android.view.KeyEvent.KEYCODE_SHIFT_RIGHT -> 0xffe1
             android.view.KeyEvent.KEYCODE_CTRL_LEFT, android.view.KeyEvent.KEYCODE_CTRL_RIGHT -> 0xffe3
             android.view.KeyEvent.KEYCODE_ALT_LEFT, android.view.KeyEvent.KEYCODE_ALT_RIGHT -> 0xffe9
+            android.view.KeyEvent.KEYCODE_BUTTON_A -> 0x20
+            android.view.KeyEvent.KEYCODE_BUTTON_B -> 0xff1b
+            android.view.KeyEvent.KEYCODE_BUTTON_X -> 0xff0d
+            android.view.KeyEvent.KEYCODE_BUTTON_Y -> 0xff09
+            android.view.KeyEvent.KEYCODE_BUTTON_L1 -> 0xffe1
+            android.view.KeyEvent.KEYCODE_BUTTON_R1 -> 0xffe3
             in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12 -> 0xffbe + (event.keyCode - android.view.KeyEvent.KEYCODE_F1)
             else -> event.unicodeChar.takeIf { it in 1..0xff } ?: 0
         }
