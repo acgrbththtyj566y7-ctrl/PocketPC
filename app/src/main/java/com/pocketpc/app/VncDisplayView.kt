@@ -18,6 +18,9 @@ import kotlin.concurrent.thread
 class VncDisplayView(context: Context) : View(context) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val bitmapLock = Any()
+    private val connectionLock = Any()
+    @Volatile private var connecting = false
+    @Volatile private var closeRequested = false
     @Volatile private var frame: Bitmap? = null
     @Volatile private var socket: Socket? = null
     @Volatile private var output: DataOutputStream? = null
@@ -34,25 +37,41 @@ class VncDisplayView(context: Context) : View(context) {
     }
 
     fun connect() {
-        if (connected) return
+        synchronized(connectionLock) {
+            if (connected || connecting) return
+            connecting = true
+            closeRequested = false
+        }
         thread(name = "PocketPC-VNC") {
             var failure: String? = null
-            for (attempt in 0 until 40) {
-                try {
-                    val s = Socket("127.0.0.1", 5900)
-                    s.tcpNoDelay = true
-                    socket = s
-                    runProtocol(s)
-                    return@thread
-                } catch (e: Exception) {
-                    failure = e.message
-                    try { socket?.close() } catch (_: Exception) { }
-                    socket = null
-                    if (attempt < 39) Thread.sleep(500)
+            try {
+                for (attempt in 0 until 40) {
+                    if (closeRequested) break
+                    try {
+                        val s = Socket("127.0.0.1", 5900)
+                        socket = s
+                        s.tcpNoDelay = true
+                        runProtocol(s)
+                        return@thread
+                    } catch (e: Exception) {
+                        failure = e.message
+                        connected = false
+                        output = null
+                        try { socket?.close() } catch (_: Exception) { }
+                        socket = null
+                        if (closeRequested) break
+                        if (attempt < 39) Thread.sleep(500)
+                    }
                 }
+                if (!closeRequested) lastError = failure ?: "VNC server did not start"
+            } finally {
+                connected = false
+                output = null
+                try { socket?.close() } catch (_: Exception) { }
+                socket = null
+                synchronized(connectionLock) { connecting = false }
+                postInvalidate()
             }
-            lastError = failure ?: "VNC server did not start"
-            postInvalidate()
         }
     }
 
@@ -134,8 +153,10 @@ class VncDisplayView(context: Context) : View(context) {
                             bmp?.setPixels(pixels, 0, w, x, y, w, h)
                         }
                     }
-                    requestFrame(out, true)
-                    out.flush()
+                    synchronized(out) {
+                        requestFrame(out, true)
+                        out.flush()
+                    }
                     postInvalidate()
                 }
                 2 -> Unit // bell
@@ -197,6 +218,7 @@ class VncDisplayView(context: Context) : View(context) {
                 }
                 else -> pointerMask
             }
+            pointerMask = mask
             val bmp = frame
             val fw = bmp?.width ?: frameWidth
             val fh = bmp?.height ?: frameHeight
@@ -246,9 +268,11 @@ class VncDisplayView(context: Context) : View(context) {
     }
 
     fun close() {
+        closeRequested = true
         connected = false
         try { socket?.close() } catch (_: Exception) { }
         socket = null
         output = null
+        postInvalidate()
     }
 }
