@@ -3,6 +3,9 @@ package com.pocketpc.app
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
+import android.app.AlertDialog
+import android.hardware.input.InputManager
+import android.view.InputDevice
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +29,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var ramInput: EditText
     private lateinit var displayView: VncDisplayView
     private lateinit var softKeyboardInput: EditText
+    private lateinit var virtualKeyboardControls: LinearLayout
+    private lateinit var inputDevicesStatus: TextView
+    private val inputManager by lazy { getSystemService(INPUT_SERVICE) as InputManager }
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refreshInputDevices()
+        override fun onInputDeviceRemoved(deviceId: Int) = refreshInputDevices()
+        override fun onInputDeviceChanged(deviceId: Int) = refreshInputDevices()
+    }
     private var isoFile: File? = null
     @Volatile private var nativeReady = false
     private val handler = Handler(Looper.getMainLooper())
@@ -50,6 +61,8 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         restoreIso()
         buildScreen()
+        inputManager.registerInputDeviceListener(inputListener, handler)
+        refreshInputDevices()
         handler.post(statusRefresh)
         thread(name = "PocketPC-engine-loader") {
             val result = runCatching {
@@ -234,14 +247,17 @@ class MainActivity : ComponentActivity() {
             })
         }
         content.addView(softKeyboardInput, ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        content.addView(text("کنترل سریع", 15, true))
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        inputDevicesStatus = text("در حال بررسی کیبورد، موس و دسته…", 12, false)
+        content.addView(inputDevicesStatus)
+        content.addView(button("تنظیم نگاشت دکمه‌های دسته") { showGamepadMappingDialog() })
+        content.addView(text("کنترل لمسی کیبورد (در نبود کیبورد فیزیکی)", 15, true))
+        virtualKeyboardControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         listOf("↑" to 0xff52, "←" to 0xff51, "↓" to 0xff54, "→" to 0xff53, "Enter" to 0xff0d, "Esc" to 0xff1b).forEach { (label, key) ->
-            controls.addView(button(label) {
+            virtualKeyboardControls.addView(button(label) {
                 displayView.sendKey(key, true); displayView.sendKey(key, false)
             })
         }
-        content.addView(controls)
+        content.addView(virtualKeyboardControls)
         content.addView(spacer(16))
         content.addView(text("وضعیت موتور", 18, true))
         engineStatus = text("در حال آماده‌سازی موتور…", 14, false)
@@ -250,6 +266,56 @@ class MainActivity : ComponentActivity() {
         content.addView(text("تصویر مهمان از VNC محلی نمایش داده می‌شود؛ صدا و ذخیرهٔ وضعیت ماشین هنوز اضافه نشده‌اند. در این نسخه برای اجرای پایدار، برنامه را باز نگه دارید.", 12, false))
         root.addView(scroll, ViewGroup.LayoutParams(-1, -1))
         setContentView(root)
+    }
+
+
+    private fun refreshInputDevices() {
+        if (!::inputDevicesStatus.isInitialized) return
+        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        val keyboard = devices.any { !it.isVirtual && it.keyboardType != InputDevice.KEYBOARD_TYPE_NONE }
+        val mouse = devices.any { !it.isVirtual && (it.sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE }
+        val gamepad = devices.any { !it.isVirtual && (it.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0 }
+        runOnUiThread {
+            virtualKeyboardControls.visibility = if (keyboard) android.view.View.GONE else android.view.View.VISIBLE
+            softKeyboardInput.visibility = if (keyboard) android.view.View.GONE else android.view.View.VISIBLE
+            inputDevicesStatus.text = "کیبورد: " + (if (keyboard) "وصل" else "نیست") +
+                " | موس: " + (if (mouse) "وصل" else "نیست") + " | دسته: " + (if (gamepad) "وصل" else "نیست")
+        }
+    }
+
+    private fun showGamepadMappingDialog() {
+        val prefs = getSharedPreferences("pocketpc_settings", MODE_PRIVATE)
+        val labels = listOf("A (Space)", "B (Esc)", "X (Enter)", "Y (Tab)", "L1 (Shift)", "R1 (Ctrl)")
+        val defaults = listOf(0x20, 0xff1b, 0xff0d, 0xff09, 0xffe1, 0xffe3)
+        val codes = listOf(android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_BUTTON_B,
+            android.view.KeyEvent.KEYCODE_BUTTON_X, android.view.KeyEvent.KEYCODE_BUTTON_Y,
+            android.view.KeyEvent.KEYCODE_BUTTON_L1, android.view.KeyEvent.KEYCODE_BUTTON_R1)
+        val fields = labels.mapIndexed { index, label ->
+            EditText(this).apply {
+                hint = label + " — کد کلید مقصد"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(prefs.getInt("pad_" + codes[index], defaults[index]).toString())
+            }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 12, 32, 4)
+            fields.forEach { addView(it) }
+        }
+        AlertDialog.Builder(this).setTitle("شخصی‌سازی دسته")
+            .setMessage("کد عددی کلید مقصد را برای هر دکمه وارد کن.")
+            .setView(panel).setNegativeButton("لغو", null)
+            .setNeutralButton("بازنشانی") { _, _ ->
+                prefs.edit().apply { codes.forEach { remove("pad_" + it) } }.apply()
+            }
+            .setPositiveButton("ذخیره") { _, _ ->
+                prefs.edit().apply {
+                    fields.forEachIndexed { i, field ->
+                        field.text.toString().toIntOrNull()?.let { putInt("pad_" + codes[i], it) }
+                    }
+                }.apply()
+                Toast.makeText(this, "نگاشت دسته ذخیره شد.", Toast.LENGTH_SHORT).show()
+            }.show()
     }
 
     private fun text(value: String, size: Int, bold: Boolean) = TextView(this).apply {
@@ -271,7 +337,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        val key = when (event.keyCode) {
+        val padDefault = when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_BUTTON_A -> 0x20
+            android.view.KeyEvent.KEYCODE_BUTTON_B -> 0xff1b
+            android.view.KeyEvent.KEYCODE_BUTTON_X -> 0xff0d
+            android.view.KeyEvent.KEYCODE_BUTTON_Y -> 0xff09
+            android.view.KeyEvent.KEYCODE_BUTTON_L1 -> 0xffe1
+            android.view.KeyEvent.KEYCODE_BUTTON_R1 -> 0xffe3
+            else -> 0
+        }
+        val padKey = if (padDefault != 0) getSharedPreferences("pocketpc_settings", MODE_PRIVATE).getInt("pad_" + event.keyCode, padDefault) else 0
+        val key = if (padKey != 0) padKey else when (event.keyCode) {
             android.view.KeyEvent.KEYCODE_ENTER -> 0xff0d
             android.view.KeyEvent.KEYCODE_ESCAPE -> 0xff1b
             android.view.KeyEvent.KEYCODE_DEL -> 0xff08
@@ -306,6 +382,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(statusRefresh)
+        runCatching { inputManager.unregisterInputDeviceListener(inputListener) }
         if (::displayView.isInitialized) displayView.close()
         super.onDestroy()
     }
