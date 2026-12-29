@@ -1,5 +1,4 @@
 name: Build PocketPC debug APK
-# Uses setup-android v4; does not request the removed legacy 'tools' package.
 
 on:
   workflow_dispatch:
@@ -30,9 +29,16 @@ jobs:
           gradle-version: "8.9"
 
       - name: Install Android SDK components
+        shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1"
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "sdkmanager was not found under $ANDROID_HOME/cmdline-tools" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1"
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
