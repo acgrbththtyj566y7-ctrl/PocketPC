@@ -142,7 +142,8 @@ Java_com_pocketpc_app_MainActivity_nativeLoadEngine(JNIEnv* env, jobject, jstrin
     if (g_qemu) return JNI_TRUE;
     const std::string dir = jstring_to_string(env, jlibDir);
     const std::string path = dir + "/libqemu-system-x86_64.so";
-    g_qemu = dlopen(path.c_str(), RTLD_NOW | RTLD_GLOBAL);
+    g_qemu = dlopen("libqemu-system-x86_64.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!g_qemu) g_qemu = dlopen(path.c_str(), RTLD_NOW | RTLD_GLOBAL);
     if (!g_qemu) {
         const char* error = dlerror();
         g_last_error = std::string("Could not load QEMU: ") + (error ? error : "unknown error");
