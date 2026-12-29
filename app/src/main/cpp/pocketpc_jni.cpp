@@ -125,16 +125,27 @@ Java_com_pocketpc_app_MainActivity_nativeStartVm(JNIEnv* env, jobject,
 
     g_last_error.clear();
     g_state = 1;
-    g_vm_thread = std::thread(vm_worker, std::move(args));
+    try {
+        g_vm_thread = std::thread(vm_worker, std::move(args));
+    } catch (const std::exception& error) {
+        g_state = 0;
+        g_last_error = std::string("Could not start QEMU worker thread: ") + error.what();
+        return JNI_FALSE;
+    }
     return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_pocketpc_app_MainActivity_nativeStopVm(JNIEnv*, jobject) {
-    if (g_state.load() == 0 || !g_qemu) return;
-    g_state = 2;
+    if (!g_qemu) return;
     auto shutdown = reinterpret_cast<qemu_shutdown_fn>(dlsym(g_qemu, "qemu_system_shutdown_request"));
-    if (shutdown) shutdown(3);
+    if (!shutdown) {
+        set_error("QEMU shutdown API is unavailable; the virtual machine is still running.");
+        return;
+    }
+    int expected = 1;
+    if (!g_state.compare_exchange_strong(expected, 2)) return;
+    shutdown(3);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
