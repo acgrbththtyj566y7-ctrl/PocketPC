@@ -33,6 +33,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var inputDevicesStatus: TextView
     private lateinit var mainScreen: LinearLayout
     private var oldSystemUiVisibility = 0
+    private var displayParent: ViewGroup? = null
+    private var displayIndex = -1
     private var joystickXKey = 0
     private var joystickYKey = 0
     private val inputManager by lazy { getSystemService(INPUT_SERVICE) as InputManager }
@@ -300,7 +302,9 @@ class MainActivity : ComponentActivity() {
             imm.showSoftInput(softKeyboardInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         full.addView(toolbar, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        (displayView.parent as? android.view.ViewGroup)?.removeView(displayView)
+        displayParent = displayView.parent as? ViewGroup
+        displayIndex = displayParent?.indexOfChild(displayView) ?: -1
+        displayParent?.removeView(displayView)
         full.addView(displayView, LinearLayout.LayoutParams(-1, 0, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -319,15 +323,14 @@ class MainActivity : ComponentActivity() {
         (displayView.parent as? android.view.ViewGroup)?.removeView(displayView)
         window.decorView.systemUiVisibility = oldSystemUiVisibility
         setContentView(mainScreen)
-        val parent = displayView.parent
-        if (parent == null) {
-            // Restore the display in its original position, immediately before the fullscreen button.
-            val content = (mainScreen.getChildAt(0) as? ScrollView)?.getChildAt(0) as? LinearLayout
-            if (content != null) {
-                val index = content.indexOfChild(content.findViewWithTag<android.view.View>("fullscreen_button"))
-                content.addView(displayView, 0, ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
-            }
+        val target = displayParent
+        if (target != null) {
+            val index = displayIndex.coerceIn(0, target.childCount)
+            target.addView(displayView, index,
+                ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
         }
+        displayParent = null
+        displayIndex = -1
     }
 
     private fun refreshInputDevices() {
