@@ -273,7 +273,11 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshInputDevices() {
         if (!::inputDevicesStatus.isInitialized) return
-        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        val devices = mutableListOf<InputDevice>()
+        for (deviceId: Int in InputDevice.getDeviceIds()) {
+            val device: InputDevice? = InputDevice.getDevice(deviceId)
+            if (device != null) devices.add(device)
+        }
         val keyboard = devices.any { !it.isVirtual && it.keyboardType != InputDevice.KEYBOARD_TYPE_NONE }
         val mouse = devices.any { !it.isVirtual && (it.sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE }
         val gamepad = devices.any { !it.isVirtual && (it.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0 }
@@ -360,7 +364,7 @@ class MainActivity : ComponentActivity() {
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> 0xff53
             android.view.KeyEvent.KEYCODE_DPAD_DOWN -> 0xff54
             android.view.KeyEvent.KEYCODE_HOME -> 0xff50
-            android.view.KeyEvent.KEYCODE_END -> 0xff57
+            android.view.KeyEvent.KEYCODE_MOVE_END -> 0xff57
             android.view.KeyEvent.KEYCODE_PAGE_UP -> 0xff55
             android.view.KeyEvent.KEYCODE_PAGE_DOWN -> 0xff56
             android.view.KeyEvent.KEYCODE_SHIFT_LEFT, android.view.KeyEvent.KEYCODE_SHIFT_RIGHT -> 0xffe1
