@@ -33,6 +33,7 @@ jobs:
       - name: Set up Android SDK and NDK r22b
         uses: android-actions/setup-android@v3
         with:
+          tools: ""
           packages: ndk;22.1.7171670
 
       - name: Locate Android NDK
