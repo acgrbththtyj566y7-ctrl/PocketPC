@@ -1,88 +1,158 @@
 package com.pocketpc.app
 
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private lateinit var isoStatus: TextView
     private lateinit var engineStatus: TextView
-    private val selectedIsos = mutableListOf<Uri>()
-    private val preferences by lazy { getSharedPreferences("pocketpc_settings", MODE_PRIVATE) }
-
-    private val chooseIsos = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            uris.forEach { uri ->
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: SecurityException) { }
-                if (uri !in selectedIsos) selectedIsos.add(uri)
-            }
-            saveIsoSelection()
-            refreshIsoStatus()
-            Toast.makeText(this, "${uris.size} فایل انتخاب شد", Toast.LENGTH_SHORT).show()
+    private lateinit var ramInput: EditText
+    private var isoFile: File? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val statusRefresh = object : Runnable {
+        override fun run() {
+            if (::engineStatus.isInitialized) engineStatus.text = nativeEngineStatus()
+            handler.postDelayed(this, 1500)
         }
     }
+
+    private val chooseIso = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importIso(uri)
+    }
+
+    private external fun nativeLoadEngine(libDir: String): Boolean
+    private external fun nativeStartVm(args: Array<String>, romDir: String, storageDir: String): Boolean
+    private external fun nativeStopVm()
+    private external fun nativeEngineStatus(): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        restoreIsoSelection()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        restoreIso()
         buildScreen()
-    }
-
-    private fun restoreIsoSelection() {
-        val saved = preferences.getStringSet("iso_uris", emptySet()).orEmpty()
-        saved.forEach { value ->
-            runCatching { Uri.parse(value) }.getOrNull()?.let { uri ->
-                if (uri !in selectedIsos) selectedIsos.add(uri)
+        handler.post(statusRefresh)
+        thread(name = "PocketPC-engine-loader") {
+            val result = runCatching {
+                loadNativeLibraries()
+                nativeLoadEngine(applicationInfo.nativeLibraryDir)
+            }.getOrElse {
+                runOnUiThread { engineStatus.text = "خطا در بارگذاری موتور: ${it.message}" }
+                false
+            }
+            runOnUiThread {
+                if (result) engineStatus.text = nativeEngineStatus()
+                else engineStatus.text = "موتور QEMU بارگذاری نشد؛ فایل‌های کتابخانه را بررسی کنید."
             }
         }
     }
 
-    private fun saveIsoSelection() {
-        preferences.edit()
-            .putStringSet("iso_uris", selectedIsos.map { it.toString() }.toSet())
-            .apply()
+    private fun loadNativeLibraries() {
+        System.loadLibrary("compat-musl")
+        System.loadLibrary("compat-limbo")
+        System.loadLibrary("glib-2.0")
+        System.loadLibrary("pixman-1")
+        System.loadLibrary("SDL2")
+        System.loadLibrary("compat-SDL2-addons")
+        System.loadLibrary("compat-SDL2-ext")
+        System.loadLibrary("limbo")
+        System.loadLibrary("pocketpc_native")
     }
 
-    private fun displayName(uri: Uri): String {
-        return runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
+    private fun restoreIso() {
+        val path = getSharedPreferences("pocketpc_settings", MODE_PRIVATE).getString("iso_path", null)
+        if (path != null) {
+            val file = File(path)
+            if (file.isFile) isoFile = file
+        }
+    }
+
+    private fun importIso(uri: Uri) {
+        isoStatus.text = "در حال کپی فایل ISO به حافظهٔ برنامه…"
+        thread(name = "PocketPC-iso-import") {
+            val result = runCatching {
+                val folder = File(filesDir, "isos").apply { mkdirs() }
+                val target = File(folder, "windows-installer.iso")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(target).use { output -> input.copyTo(output, 1024 * 1024) }
+                } ?: error("امکان خواندن فایل انتخاب‌شده وجود ندارد.")
+                target
+            }
+            runOnUiThread {
+                result.onSuccess { file ->
+                    isoFile = file
+                    getSharedPreferences("pocketpc_settings", MODE_PRIVATE).edit()
+                        .putString("iso_path", file.absolutePath).apply()
+                    isoStatus.text = "ISO آماده است: ${file.name} (${file.length() / (1024 * 1024)} MB)"
+                }.onFailure {
+                    isoStatus.text = "خطا در خواندن ISO: ${it.message}"
                 }
-        }.getOrNull() ?: (uri.lastPathSegment ?: "فایل انتخاب‌شده")
+            }
+        }
     }
 
-    private fun refreshIsoStatus() {
-        if (!::isoStatus.isInitialized) return
-        isoStatus.text = if (selectedIsos.isEmpty()) {
-            "هنوز فایلی انتخاب نشده است"
-        } else {
-            buildString {
-                append("فایل‌های انتخاب‌شده (${selectedIsos.size}):")
-                selectedIsos.forEachIndexed { index, uri ->
-                    append("\n${index + 1}) ${displayName(uri)}")
+    private fun startVm() {
+        val ram = ramInput.text.toString().toIntOrNull()?.coerceIn(256, 2048) ?: 512
+        val disk = File(filesDir, "disks/windows-xp.raw")
+        val roms = File(filesDir, "roms")
+        try {
+            if (!roms.exists()) copyRomAssets(assets, "roms", roms)
+            if (!disk.parentFile!!.exists()) disk.parentFile!!.mkdirs()
+            if (!disk.exists()) {
+                java.io.RandomAccessFile(disk, "rw").use { it.setLength(4L * 1024L * 1024L * 1024L) }
+            }
+            val args = mutableListOf(
+                "qemu-system-x86_64", "-L", roms.absolutePath,
+                "-machine", "pc", "-accel", "tcg,thread=single",
+                "-cpu", "qemu64", "-smp", "1", "-m", ram.toString(),
+                "-drive", "file=${disk.absolutePath},format=raw,if=ide,index=0",
+                "-boot", if (isoFile != null) "order=dc" else "order=c",
+                "-display", "none", "-vga", "std", "-no-reboot",
+                "-usb", "-device", "usb-tablet"
+            )
+            isoFile?.let { args.addAll(listOf("-cdrom", it.absolutePath)) }
+            val ok = nativeStartVm(args.toTypedArray(), roms.absolutePath, filesDir.absolutePath)
+            engineStatus.text = if (ok) "درخواست اجرای ماشین مجازی ارسال شد. این نسخه فعلاً خروجی تصویری ندارد." else nativeEngineStatus()
+        } catch (e: Exception) {
+            engineStatus.text = "خطا در آماده‌سازی ماشین مجازی: ${e.message}"
+        }
+    }
+
+    private fun copyRomAssets(assetManager: android.content.res.AssetManager, assetPath: String, destination: File) {
+        destination.mkdirs()
+        val entries = assetManager.list(assetPath) ?: emptyArray()
+        for (entry in entries) {
+            val childAsset = "$assetPath/$entry"
+            val childFile = File(destination, entry)
+            val children = assetManager.list(childAsset)
+            if (children != null && children.isNotEmpty()) {
+                copyRomAssets(assetManager, childAsset, childFile)
+            } else {
+                assetManager.open(childAsset).use { input ->
+                    FileOutputStream(childFile).use { output -> input.copyTo(output) }
                 }
             }
         }
     }
 
     private fun buildScreen() {
-        val pad = (20 * resources.displayMetrics.density).toInt()
+        val pad = (18 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
@@ -94,25 +164,34 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         scroll.addView(content)
-
         content.addView(text("Pocket PC", 30, true))
-        content.addView(text("محیط آماده‌سازی رایانه مجازی", 16, false))
-        content.addView(spacer(22))
-        content.addView(text("۱) انتخاب فایل‌های نصب ویندوز", 20, true))
-        content.addView(text("فایل ISO باید متعلق به خودتان و دارای مجوز استفاده باشد. می‌توانید چند فایل را هم‌زمان انتخاب کنید؛ فایل‌ها داخل برنامه کپی نمی‌شوند.", 14, false))
-        content.addView(spacer(10))
-        content.addView(button("انتخاب چند فایل ISO") {
-            chooseIsos.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*"))
-        })
-        isoStatus = text("هنوز فایلی انتخاب نشده است", 14, false)
+        content.addView(text("شبیه‌ساز x86 روی اندروید — موتور TCG", 15, false))
+        content.addView(spacer(18))
+        content.addView(text("فایل نصب ویندوز", 19, true))
+        content.addView(button("انتخاب فایل ISO") { chooseIso.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*")) })
+        isoStatus = text(isoFile?.let { "ISO انتخاب‌شده: ${it.name}" } ?: "هنوز ISO انتخاب نشده است", 13, false)
         content.addView(isoStatus)
-        refreshIsoStatus()
-        content.addView(spacer(24))
-        content.addView(text("۲) وضعیت موتور مجازی‌سازی", 20, true))
-        engineStatus = text("موتور QEMU هنوز به این نسخه متصل نشده است. اجرای ویندوز در این نسخه امکان‌پذیر نیست.", 14, false)
+        content.addView(spacer(16))
+        content.addView(text("حافظهٔ ماشین مجازی (MB)", 17, true))
+        ramInput = EditText(this).apply {
+            setText("512")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "256 تا 2048"
+            setSingleLine(true)
+        }
+        content.addView(ramInput, ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(text("دیسک مجازی خام با ظرفیت اسمی ۴ گیگابایت ساخته می‌شود؛ فایل ISO در حافظهٔ داخلی برنامه کپی خواهد شد.", 12, false))
+        content.addView(button("ساخت و اجرای ماشین مجازی") { startVm() })
+        content.addView(button("درخواست خاموش‌سازی") {
+            nativeStopVm()
+            engineStatus.text = nativeEngineStatus()
+        })
+        content.addView(spacer(16))
+        content.addView(text("وضعیت موتور", 18, true))
+        engineStatus = text("در حال آماده‌سازی موتور…", 14, false)
         content.addView(engineStatus)
-        content.addView(spacer(20))
-        content.addView(text("نسخه 0.5.0 — نسخه پایه رابط کاربری", 12, false))
+        content.addView(spacer(14))
+        content.addView(text("توجه: اجرای فعلی headless است؛ نمایشگر، صدای مهمان و کنترل‌های لمسی هنوز متصل نشده‌اند. گوشی باید هنگام اجرای آزمایشی، برنامه را باز نگه دارد.", 12, false))
         root.addView(scroll, ViewGroup.LayoutParams(-1, -1))
         setContentView(root)
     }
@@ -133,5 +212,10 @@ class MainActivity : ComponentActivity() {
 
     private fun spacer(dp: Int) = TextView(this).apply {
         height = (dp * resources.displayMetrics.density).toInt()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(statusRefresh)
+        super.onDestroy()
     }
 }
