@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - "scripts/build-limbo-native.sh"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
       - ".github/workflows/pocketpc-native-engine.yml"
 
 jobs:
