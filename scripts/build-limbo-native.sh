@@ -69,14 +69,34 @@ make -C "$JNI" limbo \
 
 OUT="$ROOT_DIR/native-engine-artifacts/arm64-v8a"
 mkdir -p "$OUT/jniLibs/arm64-v8a" "$OUT/assets/roms"
-SRC_LIBS="$WORK_DIR/limbo/limbo-android-x86/src/main/jniLibs/arm64-v8a"
+# Limbo splits shared support libraries and the guest-specific QEMU library
+# across its Android library module and x86 application module. Both sets are
+# required at runtime (libqemu-system-x86_64.so has DT_NEEDED entries for them).
+SRC_COMMON_LIBS="$WORK_DIR/limbo/limbo-android-lib/src/main/jniLibs/arm64-v8a"
+SRC_GUEST_LIBS="$WORK_DIR/limbo/limbo-android-x86/src/main/jniLibs/arm64-v8a"
 SRC_ASSETS="$WORK_DIR/limbo/limbo-android-x86/src/main/assets"
 
-if [[ ! -d "$SRC_LIBS" ]]; then
-  echo "Expected Limbo ARM64 native library directory was not produced: $SRC_LIBS" >&2
+for src in "$SRC_COMMON_LIBS" "$SRC_GUEST_LIBS"; do
+  if [[ ! -d "$src" ]]; then
+    echo "Expected Limbo ARM64 native library directory was not produced: $src" >&2
+    exit 1
+  fi
+done
+
+cp -av "$SRC_COMMON_LIBS/." "$OUT/jniLibs/arm64-v8a/"
+cp -av "$SRC_GUEST_LIBS/." "$OUT/jniLibs/arm64-v8a/"
+
+for dependency in libcompat-limbo.so libglib-2.0.so libcompat-musl.so libpixman-1.so libSDL2.so; do
+  if [[ ! -f "$OUT/jniLibs/arm64-v8a/$dependency" ]]; then
+    echo "Required QEMU runtime dependency is missing: $dependency" >&2
+    exit 1
+  fi
+done
+if [[ ! -f "$OUT/jniLibs/arm64-v8a/libqemu-system-x86_64.so" ]]; then
+  echo "Guest QEMU shared library is missing" >&2
   exit 1
 fi
-cp -av "$SRC_LIBS/." "$OUT/jniLibs/arm64-v8a/"
+
 if [[ -d "$SRC_ASSETS/roms" ]]; then
   cp -a "$SRC_ASSETS/roms/." "$OUT/assets/roms/"
 fi
