@@ -416,6 +416,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         handler.removeCallbacks(statusRefresh)
         runCatching { inputManager.unregisterInputDeviceListener(inputListener) }
+        if (nativeReady) runCatching { nativeStopVm() }
         if (::displayView.isInitialized) displayView.close()
         super.onDestroy()
     }
