@@ -35,7 +35,7 @@ clone_tag https://github.com/limboemu/limbo.git "$LIMBO_TAG" limbo
 clone_tag https://github.com/qemu/qemu.git "$QEMU_TAG" qemu-src
 clone_tag https://github.com/GNOME/glib.git "$GLIB_TAG" glib-src
 clone_tag https://github.com/libffi/libffi.git "$LIBFFI_TAG" libffi-src
-clone_tag https://github.com/pixman/pixman.git "$PIXMAN_TAG" pixman-src
+clone_tag https://github.com/aseprite/pixman.git "$PIXMAN_TAG" pixman-src
 clone_tag https://github.com/libsdl-org/SDL.git "$SDL_TAG" sdl-src
 
 JNI="$WORK_DIR/limbo/limbo-android-lib/src/main/jni"
