@@ -27,10 +27,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var displayView: VncDisplayView
     private lateinit var softKeyboardInput: EditText
     private var isoFile: File? = null
+    @Volatile private var nativeReady = false
     private val handler = Handler(Looper.getMainLooper())
     private val statusRefresh = object : Runnable {
         override fun run() {
-            if (::engineStatus.isInitialized) engineStatus.text = nativeEngineStatus()
+            if (::engineStatus.isInitialized && nativeReady) engineStatus.text = nativeEngineStatus()
             handler.postDelayed(this, 1500)
         }
     }
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { engineStatus.text = "خطا در بارگذاری موتور: ${it.message}" }
                 false
             }
+            nativeReady = result
             runOnUiThread {
                 if (result) engineStatus.text = nativeEngineStatus()
                 else engineStatus.text = "موتور QEMU بارگذاری نشد؛ فایل‌های کتابخانه را بررسی کنید."
@@ -111,6 +113,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVm() {
+        if (!nativeReady) {
+            engineStatus.text = "موتور هنوز آماده نشده است."
+            return
+        }
         val ram = ramInput.text.toString().toIntOrNull()?.coerceIn(256, 2048) ?: 512
         val disk = File(filesDir, "disks/windows-xp.raw")
         val roms = File(filesDir, "roms")
@@ -191,9 +197,11 @@ class MainActivity : ComponentActivity() {
         content.addView(text("دیسک مجازی خام با ظرفیت اسمی ۴ گیگابایت ساخته می‌شود؛ فایل ISO در حافظهٔ داخلی برنامه کپی خواهد شد.", 12, false))
         content.addView(button("ساخت و اجرای ماشین مجازی") { startVm() })
         content.addView(button("درخواست خاموش‌سازی") {
-            nativeStopVm()
-            displayView.close()
-            engineStatus.text = nativeEngineStatus()
+            if (nativeReady) {
+                nativeStopVm()
+                displayView.close()
+                engineStatus.text = nativeEngineStatus()
+            }
         })
         content.addView(spacer(12))
         content.addView(text("نمایشگر ماشین مجازی — لمس برای کنترل موس", 16, true))
@@ -239,7 +247,7 @@ class MainActivity : ComponentActivity() {
         engineStatus = text("در حال آماده‌سازی موتور…", 14, false)
         content.addView(engineStatus)
         content.addView(spacer(14))
-        content.addView(text("توجه: اجرای فعلی headless است؛ نمایشگر، صدای مهمان و کنترل‌های لمسی هنوز متصل نشده‌اند. گوشی باید هنگام اجرای آزمایشی، برنامه را باز نگه دارد.", 12, false))
+        content.addView(text("تصویر مهمان از VNC محلی نمایش داده می‌شود؛ صدا و ذخیرهٔ وضعیت ماشین هنوز اضافه نشده‌اند. در این نسخه برای اجرای پایدار، برنامه را باز نگه دارید.", 12, false))
         root.addView(scroll, ViewGroup.LayoutParams(-1, -1))
         setContentView(root)
     }
