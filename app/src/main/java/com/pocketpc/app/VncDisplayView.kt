@@ -50,6 +50,10 @@ class VncDisplayView(context: Context) : View(context) {
                     try {
                         val s = Socket("127.0.0.1", 5900)
                         socket = s
+                        if (closeRequested) {
+                            s.close()
+                            break
+                        }
                         s.tcpNoDelay = true
                         runProtocol(s)
                         return@thread
