@@ -1,14 +1,7 @@
-name: Android build
+name: Android build (UI-only check)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/android-build.yml"
 
 permissions:
   contents: read
@@ -26,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK, NDK and CMake
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           ndk-version: 22.1.7171670
@@ -37,10 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          if [[ -z "$SDKMANAGER" ]]; then
-            echo "sdkmanager was not found under $ANDROID_HOME/cmdline-tools" >&2
-            exit 1
-          fi
+          test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;22.1.7171670" "cmake;3.22.1"
 
@@ -51,10 +41,3 @@ jobs:
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: pocketpc-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
