@@ -1,5 +1,9 @@
 name: Build PocketPC QEMU engine and Android APK
 
+concurrency:
+  group: pocketpc-qemu-apk
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
