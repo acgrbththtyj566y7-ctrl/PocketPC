@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                 "-boot", if (isoFile != null) "order=dc" else "order=c",
                 "-display", "none", "-vnc", "127.0.0.1:0",
                 "-vga", "std", "-no-reboot",
+                "-monitor", "none", "-serial", "none", "-parallel", "none",
                 "-usb", "-device", "usb-tablet", "-device", "usb-kbd"
             )
             isoFile?.let { args.addAll(listOf("-cdrom", it.absolutePath)) }
