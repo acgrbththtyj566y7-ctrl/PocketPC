@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var softKeyboardInput: EditText
     private lateinit var virtualKeyboardControls: LinearLayout
     private lateinit var inputDevicesStatus: TextView
+    private var joystickXKey = 0
+    private var joystickYKey = 0
     private val inputManager by lazy { getSystemService(INPUT_SERVICE) as InputManager }
     private val inputListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = refreshInputDevices()
@@ -276,7 +278,7 @@ class MainActivity : ComponentActivity() {
         val mouse = devices.any { !it.isVirtual && (it.sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE }
         val gamepad = devices.any { !it.isVirtual && (it.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0 }
         runOnUiThread {
-            virtualKeyboardControls.visibility = if (keyboard) android.view.View.GONE else android.view.View.VISIBLE
+            virtualKeyboardControls.visibility = if (keyboard || gamepad) android.view.View.GONE else android.view.View.VISIBLE
             softKeyboardInput.visibility = if (keyboard) android.view.View.GONE else android.view.View.VISIBLE
             inputDevicesStatus.text = "کیبورد: " + (if (keyboard) "وصل" else "نیست") +
                 " | موس: " + (if (mouse) "وصل" else "نیست") + " | دسته: " + (if (gamepad) "وصل" else "نیست")
@@ -373,11 +375,38 @@ class MainActivity : ComponentActivity() {
             in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12 -> 0xffbe + (event.keyCode - android.view.KeyEvent.KEYCODE_F1)
             else -> event.unicodeChar.takeIf { it in 1..0xff } ?: 0
         }
-        if (key != 0 && ::displayView.isInitialized && displayView.hasFocus()) {
+        if (key != 0 && ::displayView.isInitialized && (displayView.hasFocus() || event.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0)) {
             displayView.sendKey(key, event.action == android.view.KeyEvent.ACTION_DOWN)
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (event.action == android.view.MotionEvent.ACTION_MOVE &&
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            ::displayView.isInitialized) {
+            val deadzone = 0.35f
+            val x = event.getAxisValue(android.view.MotionEvent.AXIS_X)
+                .takeIf { kotlin.math.abs(it) >= deadzone } ?: 0f
+            val y = event.getAxisValue(android.view.MotionEvent.AXIS_Y)
+                .takeIf { kotlin.math.abs(it) >= deadzone } ?: 0f
+            val nextX = when { x < 0f -> 0xff51; x > 0f -> 0xff53; else -> 0 }
+            val nextY = when { y < 0f -> 0xff52; y > 0f -> 0xff54; else -> 0 }
+            if (nextX != joystickXKey) {
+                if (joystickXKey != 0) displayView.sendKey(joystickXKey, false)
+                if (nextX != 0) displayView.sendKey(nextX, true)
+                joystickXKey = nextX
+            }
+            if (nextY != joystickYKey) {
+                if (joystickYKey != 0) displayView.sendKey(joystickYKey, false)
+                if (nextY != 0) displayView.sendKey(nextY, true)
+                joystickYKey = nextY
+            }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     override fun onDestroy() {
