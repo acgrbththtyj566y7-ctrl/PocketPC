@@ -1,4 +1,4 @@
-name: Build PocketPC QEMU native engine
+name: Build PocketPC QEMU engine and Android APK
 
 on:
   workflow_dispatch:
