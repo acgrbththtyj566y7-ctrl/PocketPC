@@ -15,20 +15,27 @@ import android.widget.Toast
 class MainActivity : ComponentActivity() {
     private lateinit var isoStatus: TextView
     private lateinit var engineStatus: TextView
-    private var selectedIso: Uri? = null
+    private val selectedIsos = mutableListOf<Uri>()
 
-    private val chooseIso = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (_: SecurityException) { }
-            selectedIso = uri
-            isoStatus.text = "فایل انتخاب‌شده:\n${uri.lastPathSegment ?: uri.toString()}"
-            Toast.makeText(this, "فایل ISO انتخاب شد", Toast.LENGTH_SHORT).show()
+    private val chooseIsos = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) { }
+                if (uri !in selectedIsos) selectedIsos.add(uri)
+            }
+            isoStatus.text = buildString {
+                append("فایل‌های انتخاب‌شده (${selectedIsos.size}):")
+                selectedIsos.forEachIndexed { index, uri ->
+                    append("\n${index + 1}) ${uri.lastPathSegment ?: uri.toString()}")
+                }
+            }
+            Toast.makeText(this, "${uris.size} فایل انتخاب شد", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -54,10 +61,12 @@ class MainActivity : ComponentActivity() {
         content.addView(text("Pocket PC", 30, true))
         content.addView(text("محیط آماده‌سازی رایانه مجازی", 16, false))
         content.addView(spacer(22))
-        content.addView(text("۱) انتخاب فایل نصب ویندوز", 20, true))
-        content.addView(text("فایل ISO باید متعلق به خودتان و دارای مجوز استفاده باشد. فایل داخل برنامه کپی نمی‌شود.", 14, false))
+        content.addView(text("۱) انتخاب فایل‌های نصب ویندوز", 20, true))
+        content.addView(text("فایل ISO باید متعلق به خودتان و دارای مجوز استفاده باشد. می‌توانید چند فایل را هم‌زمان انتخاب کنید؛ فایل‌ها داخل برنامه کپی نمی‌شوند.", 14, false))
         content.addView(spacer(10))
-        content.addView(button("انتخاب فایل ISO") { chooseIso.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*")) })
+        content.addView(button("انتخاب چند فایل ISO") {
+            chooseIsos.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*"))
+        })
         isoStatus = text("هنوز فایلی انتخاب نشده است", 14, false)
         content.addView(isoStatus)
         content.addView(spacer(24))
