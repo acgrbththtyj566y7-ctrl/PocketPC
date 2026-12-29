@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var engineStatus: TextView
     private lateinit var ramInput: EditText
     private lateinit var displayView: VncDisplayView
+    private lateinit var softKeyboardInput: EditText
     private var isoFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
     private val statusRefresh = object : Runnable {
@@ -196,6 +197,41 @@ class MainActivity : ComponentActivity() {
         content.addView(text("نمایشگر ماشین مجازی — لمس برای کنترل موس", 16, true))
         displayView = VncDisplayView(this)
         content.addView(displayView, ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
+        softKeyboardInput = EditText(this).apply {
+            hint = "برای تایپ در ویندوز اینجا را لمس کنید"
+            isSingleLine = true
+            addTextChangedListener(object : android.text.TextWatcher {
+                private var clearing = false
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                    if (!clearing && count > 0 && after == 0) repeat(count) {
+                        displayView.sendKey(0xff08, true); displayView.sendKey(0xff08, false)
+                    }
+                }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (!clearing && count > 0 && s != null) {
+                        val inserted = s.substring(start, start + count)
+                        inserted.codePoints().forEach { cp ->
+                            val sym = if (cp <= 0xff) cp else (0x01000000 or cp)
+                            displayView.sendKey(sym, true)
+                            displayView.sendKey(sym, false)
+                        }
+                        clearing = true
+                        text?.clear()
+                        clearing = false
+                    }
+                }
+                override fun afterTextChanged(s: android.text.Editable?) { }
+            })
+        }
+        content.addView(softKeyboardInput, ViewGroup.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(text("کنترل سریع", 15, true))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("↑" to 0xff52, "←" to 0xff51, "↓" to 0xff54, "→" to 0xff53, "Enter" to 0xff0d, "Esc" to 0xff1b).forEach { (label, key) ->
+            controls.addView(button(label) {
+                displayView.sendKey(key, true); displayView.sendKey(key, false)
+            })
+        }
+        content.addView(controls)
         content.addView(spacer(16))
         content.addView(text("وضعیت موتور", 18, true))
         engineStatus = text("در حال آماده‌سازی موتور…", 14, false)
@@ -245,7 +281,7 @@ class MainActivity : ComponentActivity() {
             in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12 -> 0xffbe + (event.keyCode - android.view.KeyEvent.KEYCODE_F1)
             else -> event.unicodeChar.takeIf { it in 1..0xff } ?: 0
         }
-        if (key != 0 && ::displayView.isInitialized) {
+        if (key != 0 && ::displayView.isInitialized && displayView.hasFocus()) {
             displayView.sendKey(key, event.action == android.view.KeyEvent.ACTION_DOWN)
             return true
         }
