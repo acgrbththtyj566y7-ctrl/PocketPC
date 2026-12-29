@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var isoStatus: TextView
     private lateinit var engineStatus: TextView
     private val selectedIsos = mutableListOf<Uri>()
+    private val preferences by lazy { getSharedPreferences("pocketpc_settings", MODE_PRIVATE) }
 
     private val chooseIsos = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
@@ -29,19 +31,54 @@ class MainActivity : ComponentActivity() {
                 } catch (_: SecurityException) { }
                 if (uri !in selectedIsos) selectedIsos.add(uri)
             }
-            isoStatus.text = buildString {
-                append("فایل‌های انتخاب‌شده (${selectedIsos.size}):")
-                selectedIsos.forEachIndexed { index, uri ->
-                    append("\n${index + 1}) ${uri.lastPathSegment ?: uri.toString()}")
-                }
-            }
+            saveIsoSelection()
+            refreshIsoStatus()
             Toast.makeText(this, "${uris.size} فایل انتخاب شد", Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        restoreIsoSelection()
         buildScreen()
+    }
+
+    private fun restoreIsoSelection() {
+        val saved = preferences.getStringSet("iso_uris", emptySet()).orEmpty()
+        saved.forEach { value ->
+            runCatching { Uri.parse(value) }.getOrNull()?.let { uri ->
+                if (uri !in selectedIsos) selectedIsos.add(uri)
+            }
+        }
+    }
+
+    private fun saveIsoSelection() {
+        preferences.edit()
+            .putStringSet("iso_uris", selectedIsos.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun displayName(uri: Uri): String {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull() ?: (uri.lastPathSegment ?: "فایل انتخاب‌شده")
+    }
+
+    private fun refreshIsoStatus() {
+        if (!::isoStatus.isInitialized) return
+        isoStatus.text = if (selectedIsos.isEmpty()) {
+            "هنوز فایلی انتخاب نشده است"
+        } else {
+            buildString {
+                append("فایل‌های انتخاب‌شده (${selectedIsos.size}):")
+                selectedIsos.forEachIndexed { index, uri ->
+                    append("\n${index + 1}) ${displayName(uri)}")
+                }
+            }
+        }
     }
 
     private fun buildScreen() {
@@ -69,6 +106,7 @@ class MainActivity : ComponentActivity() {
         })
         isoStatus = text("هنوز فایلی انتخاب نشده است", 14, false)
         content.addView(isoStatus)
+        refreshIsoStatus()
         content.addView(spacer(24))
         content.addView(text("۲) وضعیت موتور مجازی‌سازی", 20, true))
         engineStatus = text("موتور QEMU هنوز به این نسخه متصل نشده است. اجرای ویندوز در این نسخه امکان‌پذیر نیست.", 14, false)
