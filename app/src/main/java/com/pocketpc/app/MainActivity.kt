@@ -1,6 +1,6 @@
 package com.pocketpc.app
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -12,7 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var isoStatus: TextView
     private lateinit var engineStatus: TextView
     private var selectedIso: Uri? = null
