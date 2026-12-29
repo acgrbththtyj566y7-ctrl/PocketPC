@@ -1,4 +1,5 @@
 name: Build PocketPC debug APK
+# Uses setup-android v4; does not request the removed legacy 'tools' package.
 
 on:
   workflow_dispatch:
