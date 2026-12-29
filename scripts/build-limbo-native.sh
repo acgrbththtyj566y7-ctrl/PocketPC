@@ -46,6 +46,10 @@ cp -a libffi-src/. "$JNI/libffi/"
 cp -a pixman-src/. "$JNI/pixman/"
 cp -a sdl-src/. "$JNI/SDL2/"
 
+# Git checkouts of libffi do not include the generated configure script.
+# Generate it before Limbo invokes the dependency build.
+(cd "$JNI/libffi" && ./autogen.sh)
+
 patch -d "$JNI/qemu" -p1 < "$JNI/patches/qemu-5.1.0.patch"
 patch -d "$JNI/glib" -p1 < "$JNI/patches/glib-2.56.1.patch"
 patch -d "$JNI/SDL2" -p1 < "$JNI/patches/sdl2-2.0.8.patch"
