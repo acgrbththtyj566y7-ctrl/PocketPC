@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var isoStatus: TextView
     private lateinit var engineStatus: TextView
     private lateinit var ramInput: EditText
+    private lateinit var displayView: VncDisplayView
     private var isoFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
     private val statusRefresh = object : Runnable {
@@ -123,12 +124,16 @@ class MainActivity : ComponentActivity() {
                 "-cpu", "qemu64", "-smp", "1", "-m", ram.toString(),
                 "-drive", "file=${disk.absolutePath},format=raw,if=ide,index=0",
                 "-boot", if (isoFile != null) "order=dc" else "order=c",
-                "-display", "none", "-vga", "std", "-no-reboot",
-                "-usb", "-device", "usb-tablet"
+                "-display", "none", "-vnc", "127.0.0.1:0",
+                "-vga", "std", "-no-reboot",
+                "-usb", "-device", "usb-tablet", "-device", "usb-kbd"
             )
             isoFile?.let { args.addAll(listOf("-cdrom", it.absolutePath)) }
             val ok = nativeStartVm(args.toTypedArray(), roms.absolutePath, filesDir.absolutePath)
-            engineStatus.text = if (ok) "درخواست اجرای ماشین مجازی ارسال شد. این نسخه فعلاً خروجی تصویری ندارد." else nativeEngineStatus()
+            engineStatus.text = if (ok) {
+                displayView.connect()
+                "ماشین مجازی شروع شد؛ در انتظار تصویر VNC…"
+            } else nativeEngineStatus()
         } catch (e: Exception) {
             engineStatus.text = "خطا در آماده‌سازی ماشین مجازی: ${e.message}"
         }
@@ -184,8 +189,13 @@ class MainActivity : ComponentActivity() {
         content.addView(button("ساخت و اجرای ماشین مجازی") { startVm() })
         content.addView(button("درخواست خاموش‌سازی") {
             nativeStopVm()
+            displayView.close()
             engineStatus.text = nativeEngineStatus()
         })
+        content.addView(spacer(12))
+        content.addView(text("نمایشگر ماشین مجازی — لمس برای کنترل موس", 16, true))
+        displayView = VncDisplayView(this)
+        content.addView(displayView, ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
         content.addView(spacer(16))
         content.addView(text("وضعیت موتور", 18, true))
         engineStatus = text("در حال آماده‌سازی موتور…", 14, false)
@@ -214,8 +224,37 @@ class MainActivity : ComponentActivity() {
         height = (dp * resources.displayMetrics.density).toInt()
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val key = when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_ENTER -> 0xff0d
+            android.view.KeyEvent.KEYCODE_ESCAPE -> 0xff1b
+            android.view.KeyEvent.KEYCODE_DEL -> 0xff08
+            android.view.KeyEvent.KEYCODE_FORWARD_DEL -> 0xffff
+            android.view.KeyEvent.KEYCODE_TAB -> 0xff09
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> 0xff51
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> 0xff52
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> 0xff53
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> 0xff54
+            android.view.KeyEvent.KEYCODE_HOME -> 0xff50
+            android.view.KeyEvent.KEYCODE_END -> 0xff57
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> 0xff55
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> 0xff56
+            android.view.KeyEvent.KEYCODE_SHIFT_LEFT, android.view.KeyEvent.KEYCODE_SHIFT_RIGHT -> 0xffe1
+            android.view.KeyEvent.KEYCODE_CTRL_LEFT, android.view.KeyEvent.KEYCODE_CTRL_RIGHT -> 0xffe3
+            android.view.KeyEvent.KEYCODE_ALT_LEFT, android.view.KeyEvent.KEYCODE_ALT_RIGHT -> 0xffe9
+            in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12 -> 0xffbe + (event.keyCode - android.view.KeyEvent.KEYCODE_F1)
+            else -> event.unicodeChar.takeIf { it in 1..0xff } ?: 0
+        }
+        if (key != 0 && ::displayView.isInitialized) {
+            displayView.sendKey(key, event.action == android.view.KeyEvent.ACTION_DOWN)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(statusRefresh)
+        if (::displayView.isInitialized) displayView.close()
         super.onDestroy()
     }
 }
