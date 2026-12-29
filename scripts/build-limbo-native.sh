@@ -83,8 +83,8 @@ for src in "$SRC_COMMON_LIBS" "$SRC_GUEST_LIBS"; do
   fi
 done
 
-cp -av "$SRC_COMMON_LIBS/." "$OUT/jniLibs/arm64-v8a/"
-cp -av "$SRC_GUEST_LIBS/." "$OUT/jniLibs/arm64-v8a/"
+cp -aLv "$SRC_COMMON_LIBS/." "$OUT/jniLibs/arm64-v8a/"
+cp -aLv "$SRC_GUEST_LIBS/." "$OUT/jniLibs/arm64-v8a/"
 
 for dependency in libcompat-limbo.so libglib-2.0.so libcompat-musl.so libpixman-1.so libSDL2.so; do
   if [[ ! -f "$OUT/jniLibs/arm64-v8a/$dependency" ]]; then
@@ -94,6 +94,13 @@ for dependency in libcompat-limbo.so libglib-2.0.so libcompat-musl.so libpixman-
 done
 if [[ ! -f "$OUT/jniLibs/arm64-v8a/libqemu-system-x86_64.so" ]]; then
   echo "Guest QEMU shared library is missing" >&2
+  exit 1
+fi
+
+# GitHub Actions artifact upload does not preserve symlinked shared libraries.
+# Dereference all native-library links so every DT_NEEDED dependency is packaged.
+if find "$OUT/jniLibs/arm64-v8a" -type l -print -quit | grep -q .; then
+  echo "Native library output still contains symlinks; refusing an incomplete APK artifact." >&2
   exit 1
 fi
 
