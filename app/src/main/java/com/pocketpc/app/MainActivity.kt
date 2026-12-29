@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var softKeyboardInput: EditText
     private lateinit var virtualKeyboardControls: LinearLayout
     private lateinit var inputDevicesStatus: TextView
+    private lateinit var mainScreen: LinearLayout
+    private var oldSystemUiVisibility = 0
     private var joystickXKey = 0
     private var joystickYKey = 0
     private val inputManager by lazy { getSystemService(INPUT_SERVICE) as InputManager }
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
             setPadding(pad, pad, pad, pad)
             setBackgroundColor(0xFFF4F6FA.toInt())
         }
+        mainScreen = root
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -222,6 +225,7 @@ class MainActivity : ComponentActivity() {
         content.addView(text("نمایشگر ماشین مجازی — لمس برای کنترل موس", 16, true))
         displayView = VncDisplayView(this)
         content.addView(displayView, ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
+        content.addView(button("نمایش تمام‌صفحه") { enterFullscreen() })
         softKeyboardInput = EditText(this).apply {
             hint = "برای تایپ در ویندوز اینجا را لمس کنید"
             isSingleLine = true
@@ -255,9 +259,10 @@ class MainActivity : ComponentActivity() {
         content.addView(text("کنترل لمسی کیبورد (در نبود کیبورد فیزیکی)", 15, true))
         virtualKeyboardControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         listOf("↑" to 0xff52, "←" to 0xff51, "↓" to 0xff54, "→" to 0xff53, "Enter" to 0xff0d, "Esc" to 0xff1b).forEach { (label, key) ->
-            virtualKeyboardControls.addView(button(label) {
+            val control = button(label) {
                 displayView.sendKey(key, true); displayView.sendKey(key, false)
-            })
+            }
+            virtualKeyboardControls.addView(control, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         content.addView(virtualKeyboardControls)
         content.addView(spacer(16))
@@ -270,6 +275,60 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
     }
 
+
+    private fun enterFullscreen() {
+        oldSystemUiVisibility = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = (
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        )
+        val full = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF000000.toInt())
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6, 2, 6, 2)
+        }
+        toolbar.addView(button("بازگشت") { exitFullscreen() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        toolbar.addView(button("کیبورد") { softKeyboardInput.requestFocus(); 
+            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(softKeyboardInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        full.addView(toolbar, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        (displayView.parent as? android.view.ViewGroup)?.removeView(displayView)
+        full.addView(displayView, LinearLayout.LayoutParams(-1, 0, 1f))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(4, 2, 4, 2)
+        }
+        listOf("↑" to 0xff52, "←" to 0xff51, "↓" to 0xff54, "→" to 0xff53, "Enter" to 0xff0d, "Esc" to 0xff1b).forEach { (label, key) ->
+            val b = button(label) { displayView.sendKey(key, true); displayView.sendKey(key, false) }
+            controls.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        full.addView(controls, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        setContentView(full)
+    }
+
+    private fun exitFullscreen() {
+        (displayView.parent as? android.view.ViewGroup)?.removeView(displayView)
+        window.decorView.systemUiVisibility = oldSystemUiVisibility
+        setContentView(mainScreen)
+        val parent = displayView.parent
+        if (parent == null) {
+            // Restore the display in its original position, immediately before the fullscreen button.
+            val content = (mainScreen.getChildAt(0) as? ScrollView)?.getChildAt(0) as? LinearLayout
+            if (content != null) {
+                val index = content.indexOfChild(content.findViewWithTag<android.view.View>("fullscreen_button"))
+                content.addView(displayView, 0, ViewGroup.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
+            }
+        }
+    }
 
     private fun refreshInputDevices() {
         if (!::inputDevicesStatus.isInitialized) return
