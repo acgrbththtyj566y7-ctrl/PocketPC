@@ -1,0 +1,90 @@
+package com.pocketpc.app
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private lateinit var isoStatus: TextView
+    private lateinit var engineStatus: TextView
+    private var selectedIso: Uri? = null
+
+    private val chooseIso = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) { }
+            selectedIso = uri
+            isoStatus.text = "فایل انتخاب‌شده:\n${uri.lastPathSegment ?: uri.toString()}"
+            Toast.makeText(this, "فایل ISO انتخاب شد", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildScreen()
+    }
+
+    private fun buildScreen() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(0xFFF4F6FA.toInt())
+        }
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        scroll.addView(content)
+
+        content.addView(text("Pocket PC", 30, true))
+        content.addView(text("محیط آماده‌سازی رایانه مجازی", 16, false))
+        content.addView(spacer(22))
+        content.addView(text("۱) انتخاب فایل نصب ویندوز", 20, true))
+        content.addView(text("فایل ISO باید متعلق به خودتان و دارای مجوز استفاده باشد. فایل داخل برنامه کپی نمی‌شود.", 14, false))
+        content.addView(spacer(10))
+        content.addView(button("انتخاب فایل ISO") { chooseIso.launch(arrayOf("application/octet-stream", "application/x-iso9660-image", "*/*")) })
+        isoStatus = text("هنوز فایلی انتخاب نشده است", 14, false)
+        content.addView(isoStatus)
+        content.addView(spacer(24))
+        content.addView(text("۲) وضعیت موتور مجازی‌سازی", 20, true))
+        engineStatus = text("موتور QEMU هنوز به این نسخه متصل نشده است. اجرای ویندوز در این نسخه امکان‌پذیر نیست.", 14, false)
+        content.addView(engineStatus)
+        content.addView(spacer(20))
+        content.addView(text("نسخه 0.5.0 — نسخه پایه رابط کاربری", 12, false))
+        root.addView(scroll, ViewGroup.LayoutParams(-1, -1))
+        setContentView(root)
+    }
+
+    private fun text(value: String, size: Int, bold: Boolean) = TextView(this).apply {
+        text = value
+        textSize = size.toFloat()
+        setTextColor(0xFF172033.toInt())
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        gravity = Gravity.CENTER
+        setPadding(8, 8, 8, 8)
+    }
+
+    private fun button(value: String, action: () -> Unit) = Button(this).apply {
+        text = value
+        setOnClickListener { action() }
+    }
+
+    private fun spacer(dp: Int) = TextView(this).apply {
+        height = (dp * resources.displayMetrics.density).toInt()
+    }
+}
