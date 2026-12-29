@@ -375,7 +375,7 @@ class MainActivity : ComponentActivity() {
             in android.view.KeyEvent.KEYCODE_F1..android.view.KeyEvent.KEYCODE_F12 -> 0xffbe + (event.keyCode - android.view.KeyEvent.KEYCODE_F1)
             else -> event.unicodeChar.takeIf { it in 1..0xff } ?: 0
         }
-        if (key != 0 && ::displayView.isInitialized && (displayView.hasFocus() || event.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0)) {
+        if (key != 0 && ::displayView.isInitialized && (displayView.hasFocus() || (event.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) != 0)) {
             displayView.sendKey(key, event.action == android.view.KeyEvent.ACTION_DOWN)
             return true
         }
